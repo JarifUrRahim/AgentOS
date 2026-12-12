@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -105,7 +105,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ------------------------------------------- audit, snapshots, recovery
 
     @app.get("/api/audit")
-    def audit(limit: int = 50, os_: AgentOS = Depends(get_kernel)) -> dict[str, Any]:
+    def audit(
+        limit: int = Query(50, ge=1, le=500), os_: AgentOS = Depends(get_kernel)
+    ) -> dict[str, Any]:
         return {"entries": os_.audit.entries(limit)}
 
     @app.get("/api/snapshots")

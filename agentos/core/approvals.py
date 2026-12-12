@@ -129,8 +129,13 @@ class ApprovalQueue:
         approval = self.get(approval_id)
         if approval.status != "pending":
             raise ApprovalError(f"Approval {approval_id} is already {approval.status}.")
-        self._store.execute(
-            "UPDATE approvals SET status = ?, resolved_at = ?, resolved_by = ? WHERE id = ?",
+        changed = self._store.execute_rowcount(
+            """
+            UPDATE approvals SET status = ?, resolved_at = ?, resolved_by = ?
+            WHERE id = ? AND status = 'pending'
+            """,
             (status, utcnow(), resolved_by, approval_id),
         )
+        if changed != 1:
+            raise ApprovalError(f"Approval {approval_id} was resolved by someone else.")
         return self.get(approval_id)

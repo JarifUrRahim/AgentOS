@@ -19,7 +19,11 @@ class Snapshot:
 
     @property
     def files(self) -> list[str]:
-        return sorted(str(p.relative_to(self.path)) for p in self.path.rglob("*") if p.is_file())
+        return sorted(
+            str(p.relative_to(self.path))
+            for p in self.path.rglob("*")
+            if p.is_file() and p.name != ".label"
+        )
 
 
 class SnapshotStore:
@@ -58,13 +62,31 @@ class SnapshotStore:
         return next((s for s in self.list() if s.id == snapshot_id), None)
 
     def restore(self, snapshot_id: str) -> Snapshot:
-        """Roll the workspace back to a snapshot, snapshotting the current state first."""
+        """Roll the workspace back to a snapshot, snapshotting the current state first.
+
+        The restored tree is staged next to the workspace and swapped in only after the
+        copy succeeds, so a failed copy cannot leave the workspace empty.
+        """
         snapshot = self.get(snapshot_id)
         if snapshot is None:
             raise FileNotFoundError(f"Unknown snapshot: {snapshot_id}")
         self.create(f"pre-rollback to {snapshot_id}")
-        shutil.rmtree(self._workspace)
-        shutil.copytree(snapshot.path, self._workspace, ignore=shutil.ignore_patterns(".label"))
+        staging = self._workspace.with_name(f"{self._workspace.name}.restoring-{snapshot.id}")
+        previous = self._workspace.with_name(f"{self._workspace.name}.previous")
+        for leftover in (staging, previous):
+            if leftover.exists():
+                shutil.rmtree(leftover)
+        try:
+            shutil.copytree(snapshot.path, staging, ignore=shutil.ignore_patterns(".label"))
+            if self._workspace.exists():
+                self._workspace.rename(previous)
+            staging.rename(self._workspace)
+        except Exception:
+            if previous.exists() and not self._workspace.exists():
+                previous.rename(self._workspace)
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+        shutil.rmtree(previous, ignore_errors=True)
         return snapshot
 
     def _prune(self) -> None:

@@ -7,6 +7,7 @@ import sqlite3
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +52,12 @@ CREATE TABLE IF NOT EXISTS memory (
     UNIQUE (namespace, key)
 );
 
+CREATE TABLE IF NOT EXISTS system_state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS conversations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at TEXT NOT NULL,
@@ -89,6 +96,28 @@ class Store:
         with self.connect() as conn:
             cursor = conn.execute(sql, params)
             return int(cursor.lastrowid or 0)
+
+    def execute_rowcount(self, sql: str, params: tuple[Any, ...] = ()) -> int:
+        """Run a statement and return how many rows it changed."""
+        with self.connect() as conn:
+            cursor = conn.execute(sql, params)
+            return int(cursor.rowcount)
+
+    def get_state(self, key: str, default: str | None = None) -> str | None:
+        """Read a persisted runtime flag (for example the current permission level)."""
+        rows = self.query("SELECT value FROM system_state WHERE key = ?", (key,))
+        return rows[0]["value"] if rows else default
+
+    def set_state(self, key: str, value: str) -> None:
+        """Persist a runtime flag so it survives a process restart."""
+        self.execute(
+            """
+            INSERT INTO system_state (key, value, updated_at) VALUES (?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value,
+                                          updated_at = excluded.updated_at
+            """,
+            (key, value, datetime.now(timezone.utc).isoformat(timespec="seconds")),
+        )
 
     def query(self, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
         with self.connect() as conn:

@@ -96,6 +96,9 @@ class AgentOS:
             settings.workspace, settings.snapshots, settings.snapshot_history
         )
         self.planner: Planner = planner or RulePlanner(self.registry)
+        stored_level = self.store.get_state("permission_level")
+        if stored_level is not None:
+            self.settings.permission_level = PermissionLevel(int(stored_level))
 
     # ------------------------------------------------------------------ chat
 
@@ -342,9 +345,9 @@ class AgentOS:
         return {"restored": snapshot_id, "created_at": snapshot.created_at, "label": snapshot.label}
 
     def emergency_stop(self, *, actor: str | None = None) -> dict[str, Any]:
-        """Drop to read-only and roll back to the most recent snapshot."""
+        """Drop to read-only (persistently) and roll back to the most recent snapshot."""
         actor = actor or self.settings.owner
-        self.settings.permission_level = PermissionLevel.READ_ONLY
+        self.set_permission_level(PermissionLevel.READ_ONLY, actor=actor)
         snapshots = self.snapshots.list()
         restored = self.rollback(snapshots[0].id, actor=actor) if snapshots else None
         return {"permission_level": int(self.settings.permission_level), "rollback": restored}
@@ -369,6 +372,7 @@ class AgentOS:
         actor = actor or self.settings.owner
         previous = self.settings.permission_level
         self.settings.permission_level = level
+        self.store.set_state("permission_level", str(int(level)))
         self.audit.record(
             AuditEntry(
                 actor=actor,
