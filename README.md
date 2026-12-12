@@ -57,6 +57,8 @@ The local `content.publish` action only moves a Markdown draft into the prototyp
 | 3 | `SAFE_AUTOMATION` | Low-risk reversible actions can execute; medium, critical, and non-reversible work requires approval. |
 | 4 | `CRITICAL_OPERATIONS` | Medium-risk reversible actions can execute; critical and non-reversible work still requires approval. |
 
+The active permission level is persisted in SQLite, so an emergency stop stays in force after a restart; the `AGENTOS_PERMISSION_LEVEL` environment variable only sets the level for a fresh instance. Snapshots are restored through a staged copy that is swapped in only after it succeeds, and approval decisions are applied with a conditional update so the same proposal cannot be executed twice.
+
 This is a prototype policy gate, not authenticated authorization. The API has no user authentication or access-control layer, including on approval and permission-setting endpoints.
 
 ## Interfaces
@@ -91,7 +93,7 @@ python -m ruff format --check .
 python -m mypy agentos
 ```
 
-Local verification on Python 3.11: **46 tests passed**, Ruff lint passed, Ruff formatting check passed (45 files), and mypy reported no issues in 36 source files. The tests stub or block the website HTTP boundary; they do not contact a live website. These checks support the tested local prototype only—they are not production-security or interoperability validation. Dependency versions are range-based rather than fully locked.
+Local verification on Python 3.11: **54 tests passed**, Ruff lint passed, Ruff formatting check passed (45 files), and mypy reported no issues in 36 source files. The tests stub or block the website HTTP boundary; they do not contact a live website. These checks support the tested local prototype only—they are not production-security or interoperability validation. Dependency versions are range-based rather than fully locked.
 
 ## Author and identity references
 
